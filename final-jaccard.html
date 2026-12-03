@@ -40,7 +40,7 @@ button,.action{font:inherit;font-size:.88rem;padding:7px 11px;border:1px solid v
 .final-jaccard-views [hidden]{display:none}
 .kme-figure{margin:0;overflow:auto;border:1px solid var(--line)}
 .kme-figure img{display:block;width:100%;min-width:980px;height:auto}
-.kme-actions{display:flex;justify-content:flex-end;margin:0 0 9px}
+.kme-actions{display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin:0 0 9px}
 .scatter-controls,.scatter-threshold{display:flex;flex-wrap:wrap;align-items:end;gap:10px 15px;padding-bottom:13px;border-bottom:1px solid var(--line)}
 .scatter-downloads{margin-left:auto}
 .scatter-threshold{align-items:center;margin:13px 0 16px}
@@ -76,6 +76,7 @@ button,.action{font:inherit;font-size:.88rem;padding:7px 11px;border:1px solid v
   <section id="finalScatterView" aria-label="Permutation scatter" hidden></section>
   <section id="finalKmeView" aria-label="Signed kME scatter" hidden>
     <div class="kme-actions">
+      <button type="button" id="openSharedHvgKmeSearch">Search Shared HVG 9,000 pairs</button>
       <a class="action" id="downloadSignedKmePdf" href="figures/final_jaccard/signed_kme/csf_signed_kme_scatter.pdf"
         download="csf_signed_kme_scatter.pdf">Download PDF</a>
     </div>
@@ -621,6 +622,12 @@ for(const button of viewNav.querySelectorAll('button')){
     render();
   };
 }
+document.getElementById('openSharedHvgKmeSearch').onclick=()=>{
+  const frame=sharedHvgPanel.querySelector('iframe');
+  if(!frame.hasAttribute('src'))frame.src='shared-hvg/index.html#kme-search';
+  viewNav.querySelector('[data-jaccard-view="shared"]').click();
+  frame.contentWindow.postMessage({type:'open-shared-hvg-kme-search'},'*');
+};
 let searchRevision=0;
 async function render(){
   const revision=++searchRevision,{sharedGenes:genes,sharedGeneMode:mode}=state;

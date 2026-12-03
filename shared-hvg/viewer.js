@@ -34,6 +34,11 @@
   let geneRows = [];
   let plotRevision = 0;
   const loadingGenes = new Map();
+  const kmeSearchInput = byId("kme-search-genes");
+  const kmeSearchResults = byId("kme-search-results");
+  const kmeSearchStatus = byId("kme-search-status");
+  let sharedGeneIndex;
+  let searchRevision = 0;
 
   status.textContent = `One 9,000-gene list ranked over ${data.pooledProfiles} pooled profiles · ${cells.length} independently fitted cell-type networks · ${pairs.length.toLocaleString()} module pairs`;
 
@@ -71,6 +76,93 @@
       }));
     }
     return loadingGenes.get(cell);
+  }
+
+  function indexSharedGenes() {
+    if (!sharedGeneIndex) {
+      sharedGeneIndex = Promise.all(cells.map(loadGenes)).then(sources => {
+        const index = new Map();
+        for (const [i, source] of sources.entries()) {
+          const rnaColumns = new Map(source.rnaModules.map((module, column) => [module, 3 + column]));
+          const proteinColumns = new Map(source.proteinModules.map((module, column) => [
+            module, 3 + source.rnaModules.length + column,
+          ]));
+          for (const row of source.genes) {
+            const [symbol, rna, protein] = row;
+            const pair = pairIndex.get(JSON.stringify([cells[i], rna, protein]));
+            if (!pair || !Number.isFinite(row[rnaColumns.get(rna)]) ||
+                !Number.isFinite(row[proteinColumns.get(protein)])) continue;
+            const gene = symbol.trim().toUpperCase();
+            if (!index.has(gene)) index.set(gene, new Set());
+            index.get(gene).add(pair.id);
+          }
+        }
+        return index;
+      }).catch(error => {
+        sharedGeneIndex = null;
+        throw error;
+      });
+    }
+    return sharedGeneIndex;
+  }
+
+  async function suggestSharedGenes() {
+    const value = kmeSearchInput.value;
+    const prefix = value.match(/[^\s,;]+$/u)?.[0];
+    const suggestions = byId("kme-search-suggestions");
+    suggestions.replaceChildren();
+    if (!prefix) return;
+    try {
+      const index = await indexSharedGenes();
+      if (kmeSearchInput.value !== value) return;
+      const completed = value.slice(0, -prefix.length);
+      const existing = new Set(completed.toUpperCase().split(/[\s,;]+/u));
+      const matches = [...index.keys()].filter(gene =>
+        gene.startsWith(prefix.toUpperCase()) && !existing.has(gene)
+      ).sort().slice(0, 24);
+      replaceOptions(suggestions, matches.map(gene => [completed + gene, gene]));
+    } catch {
+      // Submitting the search reports a missing data file and allows retrying.
+    }
+  }
+
+  async function searchSharedGenes(event) {
+    event.preventDefault();
+    const revision = ++searchRevision;
+    const genes = [...new Set(kmeSearchInput.value.toUpperCase().split(/[\s,;]+/u).filter(Boolean))];
+    const requireAll = byId("kme-search-mode").value === "all";
+    kmeSearchResults.hidden = true;
+    kmeSearchResults.replaceChildren();
+    kmeSearchStatus.textContent = genes.length ? "Searching shared module members…" : "Enter one or more gene symbols.";
+    if (!genes.length) return;
+    try {
+      const index = await indexSharedGenes();
+      if (revision !== searchRevision) return;
+      const matches = new Map();
+      for (const gene of genes) {
+        for (const id of index.get(gene) || []) {
+          if (!matches.has(id)) matches.set(id, []);
+          matches.get(id).push(gene);
+        }
+      }
+      const results = ranked.filter(pair => matches.has(pair.id) &&
+        (!requireAll || matches.get(pair.id).length === genes.length));
+      if (!results.length) {
+        kmeSearchStatus.textContent = "No module pairs match these shared gene symbols.";
+        return;
+      }
+      kmeSearchStatus.textContent = results.length.toLocaleString() +
+        (results.length === 1 ? " matching pair" : " matching pairs") + " · sorted by permutation p";
+      kmeSearchResults.innerHTML = `<table aria-label="Pairs matching shared gene symbols">
+        <thead><tr><th>Module pair</th><th>Matching shared genes</th><th>Weighted Jaccard</th><th>Permutation p</th><th>BH q</th></tr></thead>
+        <tbody>${results.map(pair => `<tr>
+          <td><button type="button" data-pair="${pair.id}" aria-current="${pair === selected}">${escape(pairLabel(pair))}</button></td>
+          <td>${escape(matches.get(pair.id).join(", "))}</td><td>${pair.score.toFixed(4)}</td><td>${fmtP(pair.p)}</td><td>${fmtP(pair.q)}</td>
+        </tr>`).join("")}</tbody></table>`;
+      kmeSearchResults.hidden = false;
+    } catch (error) {
+      if (revision === searchRevision) kmeSearchStatus.textContent = error.message;
+    }
   }
 
   function renderHeatmap() {
@@ -165,6 +257,9 @@
   async function renderKme() {
     const revision = ++plotRevision;
     const pair = selected;
+    for (const button of kmeSearchResults.querySelectorAll("button[data-pair]")) {
+      button.setAttribute("aria-current", String(Number(button.dataset.pair) === pair.id));
+    }
     byId("kme-cell").value = pair.cell;
     replaceOptions(byId("rna-module"), modulesOf(pair.cell).map(name => [name,name]));
     replaceOptions(byId("protein-module"), data.proteinModules.map(name => [name,name]));
@@ -253,6 +348,22 @@
   };
   byId("p-cut").oninput = renderPermutation;
   byId("gene-membership").onchange = renderGeneTable;
+  kmeSearchInput.addEventListener("input", suggestSharedGenes);
+  byId("kme-search").addEventListener("submit", searchSharedGenes);
+  byId("kme-search").addEventListener("reset", () => {
+    searchRevision++;
+    kmeSearchStatus.textContent = "";
+    kmeSearchResults.hidden = true;
+    kmeSearchResults.replaceChildren();
+    byId("kme-search-suggestions").replaceChildren();
+  });
+  kmeSearchResults.addEventListener("click", event => {
+    const button = event.target.closest("button[data-pair]");
+    if (!button) return;
+    selected = pairs[Number(button.dataset.pair)];
+    byId("gene-membership").value = "Shared module member";
+    renderKme();
+  });
   byId("kme-cell").onchange = event => {
     selected = ranked.find(pair => pair.cell === event.target.value);
     renderKme();
@@ -277,5 +388,16 @@
     [["gene_symbol","protein_signed_kME","rna_signed_kME","membership"], ...geneRows],
     `shared_hvg9000_${selected.cell}_${selected.rna}_${selected.protein}_genes.csv`,
   );
-  showPanel("heatmap");
+  function openKmeSearch() {
+    showPanel("kme");
+    kmeSearchInput.focus();
+  }
+
+  window.addEventListener("message", event => {
+    if (event.source === window.parent && event.data?.type === "open-shared-hvg-kme-search") {
+      openKmeSearch();
+    }
+  });
+  if (location.hash === "#kme-search") openKmeSearch();
+  else showPanel("heatmap");
 })();

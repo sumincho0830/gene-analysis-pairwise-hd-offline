@@ -17,6 +17,11 @@
     thead th{position:sticky;top:0;background:#f3f6f8;z-index:1}.matrix tbody th{position:sticky;left:0;background:#fff}
     .matrix td{padding:2px;text-align:center}.matrix td button{width:100%;border:1px solid transparent;font-size:12px}
     .matrix td button:focus,.matrix td button.chosen{border-color:#172d3a;outline:1px solid #172d3a}
+    .pair-search{border-bottom:1px solid #dce2e6;padding-bottom:12px;margin-bottom:12px}
+    .pair-search .controls{margin:0 0 7px}
+    .pair-search input{width:min(340px,75vw);font:inherit;padding:6px 9px;border:1px solid #ccd5dc}
+    #kme-search-results{max-height:235px}
+    #kme-search-results button[aria-current="true"]{background:#f3f6f8;border-color:#55707f}
     .plot{min-height:400px}.qc img{max-width:100%;max-height:610px;display:block}.qc iframe{width:100%;height:620px;border:1px solid #dde4e8}
     .note{color:#536375}.pair-summary{padding:8px 0;min-height:33px}.unavailable{padding:12px 0}
     @media(max-width:700px){main{padding:12px}.controls{align-items:flex-start}.plot{min-height:420px}}
@@ -54,6 +59,22 @@
     <div id="significant-pairs" class="ranking"></div>
   </section>
   <section id="kme" hidden>
+    <form class="pair-search" id="kme-search" role="search">
+      <div class="controls">
+        <label for="kme-search-genes">Shared gene symbols</label>
+        <input id="kme-search-genes" type="search" placeholder="e.g. ISG15, IFITM3"
+          autocomplete="off" spellcheck="false" list="kme-search-suggestions">
+        <datalist id="kme-search-suggestions"></datalist>
+        <select id="kme-search-mode" aria-label="Match gene symbols">
+          <option value="any">Any gene</option>
+          <option value="all">All genes</option>
+        </select>
+        <button type="submit">Find pairs</button>
+        <button type="reset">Clear</button>
+      </div>
+      <p id="kme-search-status" role="status"></p>
+      <div id="kme-search-results" class="ranking" hidden></div>
+    </form>
     <div class="controls">
       <label>Cell type <select id="kme-cell"></select></label>
       <label>RNA module <select id="rna-module"></select></label>
