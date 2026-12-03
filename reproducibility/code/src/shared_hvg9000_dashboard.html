@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Shared HVG 9,000 · CSF</title>
+  <style>
+    :root{font:14px/1.45 Arial,sans-serif;color:#192631;background:#fff}
+    *{box-sizing:border-box}body{margin:0}main{padding:16px 24px 32px;max-width:1620px;margin:auto}
+    h1,h2{font-weight:600;margin:0 0 8px}h1{font-size:23px}h2{font-size:17px}
+    p{margin:7px 0;color:#536375}nav,.controls,.export{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:13px 0}
+    select,button,.action{font:inherit;color:#18242e;background:white;border:1px solid #ccd5dc;padding:6px 9px}
+    button,.action{cursor:pointer}.action{text-decoration:none}button[aria-pressed="true"]{background:#213340;color:white}
+    [hidden]{display:none!important}label{display:inline-flex;align-items:center;gap:6px}
+    .matrix,.ranking{overflow:auto;max-height:500px;border:1px solid #dce2e6}.matrix table{white-space:nowrap}
+    table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:5px 7px;text-align:left;border-bottom:1px solid #e3e8ea}
+    thead th{position:sticky;top:0;background:#f3f6f8;z-index:1}.matrix tbody th{position:sticky;left:0;background:#fff}
+    .matrix td{padding:2px;text-align:center}.matrix td button{width:100%;border:1px solid transparent;font-size:12px}
+    .matrix td button:focus,.matrix td button.chosen{border-color:#172d3a;outline:1px solid #172d3a}
+    .plot{min-height:400px}.qc img{max-width:100%;max-height:610px;display:block}.qc iframe{width:100%;height:620px;border:1px solid #dde4e8}
+    .note{color:#536375}.pair-summary{padding:8px 0;min-height:33px}.unavailable{padding:12px 0}
+    @media(max-width:700px){main{padding:12px}.controls{align-items:flex-start}.plot{min-height:420px}}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Shared HVG 9,000 · CSF</h1>
+  <p id="condition">ComBat v1 · minimum 10 cells per specimen and cell type · after confirmed outlier removal · CSF protein reference</p>
+  <nav aria-label="Shared HVG analysis">
+    <button type="button" data-panel="heatmap" aria-pressed="true">Jaccard similarity</button>
+    <button type="button" data-panel="permutation" aria-pressed="false">Permutation scatter</button>
+    <button type="button" data-panel="kme" aria-pressed="false">Signed kME scatter</button>
+    <button type="button" data-panel="qc" aria-pressed="false">QC and network results</button>
+  </nav>
+  <p role="status" id="status"></p>
+  <section id="heatmap">
+    <div class="controls">
+      <label>Cell type <select id="heatmap-cell"><option value="">All cell types</option></select></label>
+      <button type="button" id="heatmap-svg" data-figure-export="svg" data-figure-table="#heatmap-matrix table" data-figure-title="Shared HVG 9,000 · kME-weighted Jaccard" data-figure-name="shared_hvg9000_jaccard">Download SVG</button>
+      <a class="action" href="shared_feature_selection.csv" target="_blank">Common HVG ranking CSV</a>
+    </div>
+    <div id="heatmap-matrix" class="matrix"></div>
+    <div id="heatmap-pair" class="pair-summary"></div>
+    <button type="button" id="inspect-pair">View pair in signed kME scatter</button>
+  </section>
+  <section id="permutation" hidden>
+    <div class="controls">
+      <label for="p-cut">Permutation p threshold</label><input id="p-cut" type="range" min="0" max="4" step=".05" value="2"><output id="p-value" for="p-cut"></output>
+      <button type="button" id="permutation-svg">Download SVG</button>
+      <a class="action" href="permutation_statistics.csv" target="_blank">Full statistics CSV</a>
+    </div>
+    <div id="permutation-plot" class="plot"></div>
+    <p id="significant-caption"></p>
+    <div id="significant-pairs" class="ranking"></div>
+  </section>
+  <section id="kme" hidden>
+    <div class="controls">
+      <label>Cell type <select id="kme-cell"></select></label>
+      <label>RNA module <select id="rna-module"></select></label>
+      <label>Protein module <select id="protein-module"></select></label>
+      <button type="button" id="kme-svg">Download SVG</button>
+      <button type="button" id="gene-csv">Download plotted genes CSV</button>
+    </div>
+    <div id="kme-pair" class="pair-summary"></div>
+    <div id="kme-plot" class="plot"></div>
+    <div class="controls"><label>Module genes
+      <select id="gene-membership">
+        <option>Shared module member</option><option>RNA module only</option><option>Protein module only</option>
+      </select>
+    </label></div>
+    <div id="shared-genes" class="ranking"></div>
+    <h2 style="margin-top:16px">Module–diagnosis association</h2>
+    <div id="pair-diagnosis"></div>
+  </section>
+  <section id="qc" hidden>
+    <div class="controls">
+      <label>Cell type <select id="qc-cell"></select></label>
+      <label>Stage <select id="qc-stage"></select></label>
+      <label>Result <select id="qc-artifact"></select></label>
+    </div>
+    <p id="qc-summary"></p>
+    <div id="qc-viewer" class="qc viewer"></div>
+  </section>
+</main>
+<script src="../assets/vendor/plotly.min.js"></script>
+<script src="data.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>

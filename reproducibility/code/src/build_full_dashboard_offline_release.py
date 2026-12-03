@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor, as_completed
+import csv
 from datetime import datetime, timezone
 import hashlib
 from html.parser import HTMLParser
@@ -30,11 +31,19 @@ PLOTLY_INLINE_RE = re.compile(
 )
 PLOTLY_VENDOR_TAG = '<script charset="utf-8" src="../vendor/plotly.min.js"></script>'
 FIGURE_EXPORT_TAG = '<script src="../vendor/figure-export.js"></script>'
+SHARED_HVG_QC_OMITTED_FIELDS = ("patient_id", "age")
+SHARED_HVG_PCA_PRIVATE_HOVER = re.compile(
+    r"<br>(?:patient_id|age)=%\{customdata\[(\d+)\]\}"
+)
 CODE_FILES = (
     "code/src/build_experiment_inspection_dashboard.py",
     "code/src/build_full_dashboard_offline_release.py",
     "code/src/final_jaccard_dashboard.html",
     "code/src/figure_export.js",
+    "code/src/run_transcriptomics_shared_hvg9000.py",
+    "code/src/build_shared_hvg9000_viewer.py",
+    "code/src/shared_hvg9000_dashboard.html",
+    "code/src/shared_hvg9000_viewer.js",
     "code/src/build_final_jaccard_scatter.py",
     "code/src/build_manuscript_signed_kme_scatter.py",
     "code/src/final_jaccard_scatter.js",
@@ -132,7 +141,8 @@ def copy_figure_export(run_root: Path, output_root: Path) -> None:
 
 def copy_final_jaccard_assets(dashboard_root: Path, output_root: Path) -> None:
     relative_files = [Path("final-jaccard.html")]
-    for folder in ("figures/final_jaccard", "figures/final_jaccard_bubble", "figures/final_jaccard_scatter"):
+    for folder in ("figures/final_jaccard", "figures/final_jaccard_bubble",
+                   "figures/final_jaccard_scatter", "shared-hvg"):
         relative_files.extend(
             path.relative_to(dashboard_root)
             for path in (dashboard_root / folder).rglob("*")
@@ -140,8 +150,56 @@ def copy_final_jaccard_assets(dashboard_root: Path, output_root: Path) -> None:
         )
     for relative in relative_files:
         source = dashboard_root / relative
+        target = output_root / relative
         if source.is_file():
-            copy_verified(source, output_root / relative)
+            if relative.parts[:2] == ("shared-hvg", "files"):
+                copy_shared_hvg_qc_asset(source, target)
+            else:
+                copy_verified(source, target)
+
+
+def copy_shared_hvg_qc_asset(source: Path, target: Path) -> None:
+    if source.suffix == ".csv":
+        with source.open(encoding="utf-8-sig", newline="") as handle:
+            rows = csv.DictReader(handle)
+            fields = rows.fieldnames or []
+            retained = [key for key in fields if key not in SHARED_HVG_QC_OMITTED_FIELDS]
+            if retained != fields:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("w", encoding="utf-8-sig", newline="") as output:
+                    writer = csv.DictWriter(output, fieldnames=retained, extrasaction="ignore")
+                    writer.writeheader()
+                    writer.writerows(rows)
+                return
+    elif source.name == "pca_3d_interactive.html":
+        text = source.read_text(encoding="utf-8")
+        graph_arg = text.index("Plotly.newPlot(") + len("Plotly.newPlot(")
+        decoder = json.JSONDecoder()
+        argument_text = text[graph_arg:].lstrip()
+        _, graph_end = decoder.raw_decode(argument_text)
+        graph_end += len(text) - len(argument_text)
+        traces_start = text.index("[", graph_end)
+        traces, traces_end = decoder.raw_decode(text, traces_start)
+        changed = False
+        for trace in traces:
+            template = trace.get("hovertemplate", "")
+            private_indices = {
+                int(match[1]) for match in SHARED_HVG_PCA_PRIVATE_HOVER.finditer(template)
+            }
+            if private_indices:
+                trace["hovertemplate"] = SHARED_HVG_PCA_PRIVATE_HOVER.sub("", template)
+                for row in trace["customdata"]:
+                    for index in private_indices:
+                        row[index] = None
+                changed = True
+        if changed:
+            # Keep Plotly's script data safe when re-serializing label strings.
+            payload = json.dumps(traces, ensure_ascii=True, separators=(",", ":"))
+            payload = payload.replace("<", r"\u003c")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text[:traces_start] + payload + text[traces_end:], encoding="utf-8")
+            return
+    copy_verified(source, target)
 
 
 def copy_overlap_assets(dashboard_root: Path, output_root: Path) -> list[Path]:
@@ -521,6 +579,8 @@ def build(
             "source_sample_ids_in_interactive_qc": "included_private_repo_only",
         },
     }
+    if (output_root / "shared-hvg" / "data.js").is_file():
+        manifest["privacy_scope"]["shared_hvg_qc_omitted_fields"] = SHARED_HVG_QC_OMITTED_FIELDS
     (output_root / "release_manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )

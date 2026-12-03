@@ -1,5 +1,22 @@
 # QC pipeline reproducibility contract
 
+## Shared HVG 9,000 CSF sensitivity analysis
+
+- 주 분석과 같은 ComBat v1, CSF, 최소 10세포 조건의 11개 세포 유형을 사용한다. CIS 제외와 seed-0 반복 검체 정리, 유전자 유형 필터링이 적용된 체크포인트를 읽는다.
+- 각 검체·세포 유형 행을 합쳐 유전자별 모집단 분산을 한 번 계산한다. 행마다 동일한 가중치를 부여하므로 세포 유형 간 평균 차이와 유형별 행 수가 순위에 영향을 줄 수 있다. 분산 상위 9,000개를 선택하며 동률은 입력 유전자 순서로 해결한다.
+- 동일한 유전자 목록을 11개 세포 유형별 행렬에 적용한다. 주 분석과 같이 HVG 선택 후 Ng_MOG1과 Ng_HD3를 제외하고 `cut=inf`로 전처리한다. 표본·유전자 품질 검사 후 남은 유전자로 세포 유형별 네트워크를 독립적으로 구축한다.
+- 같은 CSF 단백질 참조 네트워크로 kME-weighted Jaccard를 계산한다. 기존 주 분석과 같은 세포 유형별 seed로 10,000회 순열 검정을 수행하고, 이 조건의 전체 모듈 쌍에서 BH 보정을 적용한다.
+- `experiments/04_variance_filtered/transcriptomics/threshold_10_cells/04_hvg_shared_top9000/`에 공통 선택 근거와 QC·전처리·네트워크를 기록한다. Cross-omics 결과는 `experiments/05_cross_omics_module_similarity/after_outlier_removal/threshold_10_cells/04_hvg_shared_top9000/cell_separate/CSF/`에 저장한다.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS='3'
+$env:OMP_NUM_THREADS='3'
+.\.venv\Scripts\python.exe results_20261119\code\src\run_transcriptomics_shared_hvg9000.py --workers 5
+.\.venv\Scripts\python.exe results_20261119\code\src\build_shared_hvg9000_viewer.py --dashboard-root results_20261119\dashboard
+```
+
+뷰어 산출물은 `dashboard/shared-hvg/`에 생성된다. 기존 오프라인 패키지의 `assets/vendor/plotly.min.js`를 사용한다.
+
 ## Confirmed transcriptomics outlier-removal branch (2026-11-23)
 
 Two biological subjects are confirmed manual exclusions: `Ng_MOG1` and

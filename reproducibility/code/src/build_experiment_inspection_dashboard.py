@@ -516,6 +516,7 @@ body[data-view="final_jaccard"] .cell-only,
 body[data-view="final_jaccard"] .outlier-only,
 body[data-view="final_jaccard"] .run-only { display: none !important; }
 body[data-view="final_jaccard"] .toolbar > :not(#viewMode) { display: none !important; }
+body[data-view="final_jaccard"][data-final-jaccard-fixed-scope="true"] #batchCorrectionTabs{display:none!important}
 .final-jaccard-page { width: 100%; height: calc(100vh - 138px); min-height: 760px; border: 0; background: #fff; }
 .cell-comparison {
   max-width: var(--page-max);
@@ -2955,7 +2956,12 @@ function syncFinalJaccardCorrection(){
 finalJaccardFrame.addEventListener('load',syncFinalJaccardCorrection);
 window.addEventListener('message',event=>{
   const message=event.data;
-  if(event.source!==finalJaccardFrame.contentWindow||message?.type!=='final-jaccard-correction-changed'||$('viewMode').value!=='final_jaccard')return;
+  if(event.source!==finalJaccardFrame.contentWindow)return;
+  if(message?.type==='final-jaccard-fixed-scope'){
+    document.body.dataset.finalJaccardFixedScope=String(message.fixed===true);
+    return;
+  }
+  if(message?.type!=='final-jaccard-correction-changed'||$('viewMode').value!=='final_jaccard')return;
   if(!finalJaccardCorrections.includes(message.correction)||message.correction===activeBatchCorrection)return;
   activeBatchCorrection=message.correction;
   renderAll();

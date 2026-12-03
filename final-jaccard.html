@@ -68,7 +68,11 @@ button,.action{font:inherit;font-size:.88rem;padding:7px 11px;border:1px solid v
     <button type="button" data-jaccard-view="heatmap" aria-pressed="true" class="active">Heatmap</button>
     <button type="button" data-jaccard-view="scatter" aria-pressed="false" hidden>Permutation scatter</button>
     <button type="button" data-jaccard-view="kme" aria-pressed="false">Signed kME scatter</button>
+    <button type="button" data-jaccard-view="shared" aria-pressed="false">Shared HVG 9,000</button>
   </nav>
+  <section id="sharedHvgView" aria-label="Shared HVG 9,000" hidden>
+    <iframe title="Shared HVG 9,000 analysis" style="display:block;width:100%;height:82vh;min-height:680px;border:0"></iframe>
+  </section>
   <section id="finalScatterView" aria-label="Permutation scatter" hidden></section>
   <section id="finalKmeView" aria-label="Signed kME scatter" hidden>
     <div class="kme-actions">
@@ -585,6 +589,7 @@ const viewNav=document.getElementById('finalJaccardViews');
 const scatterPanel=document.getElementById('finalScatterView');
 const heatmapPanel=document.getElementById('finalHeatmapView');
 const kmePanel=document.getElementById('finalKmeView');
+const sharedHvgPanel=document.getElementById('sharedHvgView');
 const jaccardIntro=document.getElementById('jaccardIntro');
 if(window.SIGNED_KME_PDF){
   document.getElementById('downloadSignedKmePdf').href='data:application/pdf;base64,'+window.SIGNED_KME_PDF;
@@ -599,7 +604,15 @@ for(const button of viewNav.querySelectorAll('button')){
     scatterPanel.hidden=finalView!=='scatter';
     heatmapPanel.hidden=finalView!=='heatmap';
     kmePanel.hidden=finalView!=='kme';
-    jaccardIntro.hidden=finalView==='kme';
+    sharedHvgPanel.hidden=finalView!=='shared';
+    if(window.parent!==window){
+      window.parent.postMessage({type:'final-jaccard-fixed-scope',fixed:finalView==='shared'},'*');
+    }
+    if(finalView==='shared'){
+      const frame=sharedHvgPanel.querySelector('iframe');
+      if(!frame.hasAttribute('src'))frame.src='shared-hvg/index.html';
+    }
+    jaccardIntro.hidden=finalView==='kme'||finalView==='shared';
     for(const option of viewNav.querySelectorAll('button')){
       const active=option.dataset.jaccardView===finalView;
       option.classList.toggle('active',active);
@@ -612,7 +625,7 @@ let searchRevision=0;
 async function render(){
   const revision=++searchRevision,{sharedGenes:genes,sharedGeneMode:mode}=state;
   if(finalView==='scatter'){scatter.setCorrection(state.correction);return}
-  if(finalView==='kme')return;
+  if(finalView==='kme'||finalView==='shared')return;
   renderControls();
   const statistics=selectedStatistics(),recordsNow=selectedRecords(),pairs=selectedPairs(recordsNow,statistics);
   const maxValue=Math.max(0,...pairs.map(pair=>Number(pair.weighted_jaccard)||0));
