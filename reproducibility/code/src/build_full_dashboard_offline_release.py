@@ -25,11 +25,18 @@ PLOTLY_CDN_RE = re.compile(
     r"<script\b[^>]*\bsrc=[\"']https://cdn\.plot\.ly/[^\"']+[\"'][^>]*></script>",
     flags=re.IGNORECASE,
 )
+PLOTLY_INLINE_RE = re.compile(
+    r"<script>(/\*\*\s+\* plotly\.js v[\s\S]+?)</script>"
+)
+PLOTLY_VENDOR_TAG = '<script charset="utf-8" src="../vendor/plotly.min.js"></script>'
+FIGURE_EXPORT_TAG = '<script src="../vendor/figure-export.js"></script>'
 CODE_FILES = (
     "code/src/build_experiment_inspection_dashboard.py",
     "code/src/build_full_dashboard_offline_release.py",
     "code/src/final_jaccard_dashboard.html",
+    "code/src/figure_export.js",
     "code/src/build_final_jaccard_scatter.py",
+    "code/src/build_manuscript_signed_kme_scatter.py",
     "code/src/final_jaccard_scatter.js",
     "code/src/build_final_jaccard_bubble_figure.py",
     "code/src/build_final_jaccard_protein_scope.py",
@@ -104,6 +111,25 @@ def copy_verified(source: Path, target: Path) -> None:
         raise IOError(f"Copy verification failed: {source} -> {target}")
 
 
+PLOTLY_FIGURE_EXPORT_LOADER = b"""
+/* Dashboard figure export loader */
+(() => {
+  const script = document.createElement('script');
+  script.src = new URL('figure-export.js', document.currentScript.src).href;
+  document.head.append(script);
+})();
+"""
+
+
+def copy_figure_export(run_root: Path, output_root: Path) -> None:
+    vendor = output_root / "assets" / "vendor"
+    copy_verified(run_root / "code" / "src" / "figure_export.js", vendor / "figure-export.js")
+    plotly = vendor / "plotly.min.js"
+    if not plotly.read_bytes().endswith(PLOTLY_FIGURE_EXPORT_LOADER):
+        with plotly.open("ab") as handle:
+            handle.write(PLOTLY_FIGURE_EXPORT_LOADER)
+
+
 def copy_final_jaccard_assets(dashboard_root: Path, output_root: Path) -> None:
     relative_files = [Path("final-jaccard.html")]
     for folder in ("figures/final_jaccard", "figures/final_jaccard_bubble", "figures/final_jaccard_scatter"):
@@ -169,11 +195,21 @@ def _convert_lossless_webp(task: tuple[str, str]) -> dict[str, Any]:
     }
 
 
-def rewrite_plotly_html(source: Path, target: Path) -> int:
+def prepare_plotly_html(text: str, bundled_plotly: str) -> tuple[str, int, int]:
+    rewritten, cdn_count = PLOTLY_CDN_RE.subn(PLOTLY_VENDOR_TAG, text)
+    inline = PLOTLY_INLINE_RE.search(rewritten)
+    if inline and inline[1].strip() == bundled_plotly:
+        rewritten = rewritten[:inline.start()] + PLOTLY_VENDOR_TAG + rewritten[inline.end():]
+        return rewritten, cdn_count, 1
+    if PLOTLY_VENDOR_TAG not in rewritten and FIGURE_EXPORT_TAG not in rewritten:
+        # Keep the original renderer when the embedded library differs from our copy.
+        rewritten = rewritten.replace("</body>", FIGURE_EXPORT_TAG + "\n</body>", 1)
+    return rewritten, cdn_count, 0
+
+
+def rewrite_plotly_html(source: Path, target: Path, bundled_plotly: str) -> tuple[int, int]:
     text = source.read_text(encoding="utf-8")
-    rewritten, replacements = PLOTLY_CDN_RE.subn(
-        '<script charset="utf-8" src="../vendor/plotly.min.js"></script>', text
-    )
+    rewritten, cdn_count, inline_count = prepare_plotly_html(text, bundled_plotly)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(rewritten, encoding="utf-8")
     parser = _RemoteResourceParser()
@@ -182,7 +218,7 @@ def rewrite_plotly_html(source: Path, target: Path) -> int:
         raise ValueError(
             f"Remote browser resource remains in {source}: {parser.remote_resources[:3]}"
         )
-    return replacements
+    return cdn_count, inline_count
 
 
 class _RemoteResourceParser(HTMLParser):
@@ -326,6 +362,7 @@ def build(
     copy_verified(dashboard_root / "index.html", output_root / "index.html")
     copy_final_jaccard_assets(dashboard_root, output_root)
     copy_verified(plotly_js, output_root / "assets" / "vendor" / "plotly.min.js")
+    copy_figure_export(run_root, output_root)
     module_member_root = dashboard_root / "module-members"
     module_member_files: list[Path] = []
     if module_member_root.is_dir():
@@ -403,9 +440,13 @@ def build(
                 print(f"Converted {index}/{len(futures)} lossless figures", flush=True)
 
     plotly_replacements = 0
+    plotly_inline_replacements = 0
+    bundled_plotly = plotly_js.read_text(encoding="utf-8").strip()
     for source, target, operation in artifact_sources.values():
         if operation == "html":
-            plotly_replacements += rewrite_plotly_html(source, target)
+            cdn_count, inline_count = rewrite_plotly_html(source, target, bundled_plotly)
+            plotly_replacements += cdn_count
+            plotly_inline_replacements += inline_count
         elif operation == "copy":
             copy_verified(source, target)
     for source, target in file_sources.values():
@@ -471,6 +512,7 @@ def build(
             1 - release_image_bytes / source_image_bytes if source_image_bytes else 0
         ),
         "plotly_cdn_replacements": plotly_replacements,
+        "plotly_inline_bundle_replacements": plotly_inline_replacements,
         "remote_browser_resources": 0,
         "privacy_scope": {
             "raw_expression_matrices": "excluded",
@@ -518,6 +560,7 @@ def refresh_final_jaccard(run_root: Path, output_root: Path) -> dict[str, Any]:
     dashboard_root = run_root / "dashboard"
     copy_final_jaccard_assets(dashboard_root, output_root)
     copy_overlap_assets(dashboard_root, output_root)
+    copy_figure_export(run_root, output_root)
     for filename in ("cross-omics-view.js", "gene-suggestions.js"):
         relative = Path("module-members") / filename
         copy_verified(dashboard_root / relative, output_root / relative)

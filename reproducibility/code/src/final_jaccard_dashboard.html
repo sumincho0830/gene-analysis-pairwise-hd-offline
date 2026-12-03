@@ -36,8 +36,11 @@ button,.action{font:inherit;font-size:.88rem;padding:7px 11px;border:1px solid v
 .legend{display:flex;align-items:center;gap:7px;font-size:.8rem;color:var(--muted)}.gradient{width:155px;height:12px;background:linear-gradient(90deg,rgba(31,100,133,.05),rgba(31,100,133,.95));border:1px solid var(--line)}
 .table-wrap{border:1px solid var(--line);max-height:520px;overflow:auto}table.ranking{width:100%;border-collapse:collapse;font-size:.82rem}.ranking th{position:sticky;top:0;background:#fff;z-index:1;text-align:left;border-bottom:1px solid #aeb7bd;padding:8px}.ranking td{border-bottom:1px solid #eceff1;padding:7px 8px}.ranking td.num{text-align:right;font-variant-numeric:tabular-nums}.badge{display:inline-block;padding:2px 5px;border:1px solid #aeb7bd;font-size:.7rem}.empty{padding:70px 20px;text-align:center;color:var(--muted)}
 @media(max-width:900px){main,header{padding-left:16px;padding-right:16px}.controls{grid-template-columns:1fr}.section-head{align-items:flex-start;flex-direction:column}.heatmap th.row-label{min-width:175px}}
-.final-jaccard-views{display:flex;gap:7px;margin-bottom:17px}
-.final-jaccard-views[hidden],#finalHeatmapView[hidden],#finalScatterView[hidden]{display:none}
+.final-jaccard-views{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:17px}
+.final-jaccard-views [hidden]{display:none}
+.kme-figure{margin:0;overflow:auto;border:1px solid var(--line)}
+.kme-figure img{display:block;width:100%;min-width:980px;height:auto}
+.kme-actions{display:flex;justify-content:flex-end;margin:0 0 9px}
 .scatter-controls,.scatter-threshold{display:flex;flex-wrap:wrap;align-items:end;gap:10px 15px;padding-bottom:13px;border-bottom:1px solid var(--line)}
 .scatter-downloads{margin-left:auto}
 .scatter-threshold{align-items:center;margin:13px 0 16px}
@@ -59,13 +62,24 @@ button,.action{font:inherit;font-size:.88rem;padding:7px 11px;border:1px solid v
 </style>
 </head>
 <body>
-<header><h1>Final CSF RNA–protein module comparison</h1><p>All cell types except <code>other</code> · compare CSF RNA modules with CSF, PB, or both protein networks · saved kME-weighted Jaccard values</p></header>
+<header id="jaccardIntro"><h1>Final CSF RNA–protein module comparison</h1><p>All cell types except <code>other</code> · compare CSF RNA modules with CSF, PB, or both protein networks · saved kME-weighted Jaccard values</p></header>
 <main>
-  <nav class="final-jaccard-views" id="finalJaccardViews" aria-label="Jaccard visualization" hidden>
+  <nav class="final-jaccard-views" id="finalJaccardViews" aria-label="Jaccard visualization">
     <button type="button" data-jaccard-view="heatmap" aria-pressed="true" class="active">Heatmap</button>
-    <button type="button" data-jaccard-view="scatter" aria-pressed="false">Permutation scatter</button>
+    <button type="button" data-jaccard-view="scatter" aria-pressed="false" hidden>Permutation scatter</button>
+    <button type="button" data-jaccard-view="kme" aria-pressed="false">Signed kME scatter</button>
   </nav>
   <section id="finalScatterView" aria-label="Permutation scatter" hidden></section>
+  <section id="finalKmeView" aria-label="Signed kME scatter" hidden>
+    <div class="kme-actions">
+      <a class="action" id="downloadSignedKmePdf" href="figures/final_jaccard/signed_kme/csf_signed_kme_scatter.pdf"
+        download="csf_signed_kme_scatter.pdf">Download PDF</a>
+    </div>
+    <figure class="kme-figure">
+      <img src="figures/final_jaccard/signed_kme/csf_signed_kme_scatter.svg" loading="lazy"
+        alt="Signed kME scatter plots for four CSF RNA–protein module pairs.">
+    </figure>
+  </section>
   <section id="finalHeatmapView">
   <section class="controls" aria-label="Analysis condition">
     <div class="correction-control"><span class="control-label">Batch correction</span><div class="button-row" id="correctionControls"></div></div>
@@ -90,6 +104,7 @@ button,.action{font:inherit;font-size:.88rem;padding:7px 11px;border:1px solid v
   <div class="publication" id="permutationFigure" hidden></div>
   <div class="publication" id="v1HeatmapFigure" hidden><span><b>Publication heatmap</b> · ComBat v1 · 5 cells</span><span class="publication-links"><a class="action" target="_blank" href="figures/final_jaccard/CSF_threshold_5_cells_hvg_top9000_after_outlier_kME_weighted_Jaccard.png">PNG</a><a class="action" target="_blank" href="figures/final_jaccard/CSF_threshold_5_cells_hvg_top9000_after_outlier_kME_weighted_Jaccard.pdf">PDF</a><a class="action" target="_blank" href="figures/final_jaccard/CSF_threshold_5_cells_hvg_top9000_after_outlier_kME_weighted_Jaccard.svg">SVG</a></span></div>
   <div class="section-head"><div><h2 id="matrixTitle">All cell type–RNA modules × CSF and PB protein modules</h2><p>Rows are grouped by cell type. Click a value to inspect shared, RNA-only, and protein-only genes without leaving this page.</p></div><div class="legend"><span>0</span><span class="gradient"></span><span id="legendMax">max</span></div></div>
+  <div class="actions"><button type="button" class="action" id="heatmapSvg" data-figure-export="svg" data-figure-table="#heatmap table" data-figure-title="kME-weighted Jaccard similarity" disabled>Download SVG</button></div>
   <form class="actions heatmap-export" id="heatmapExport">
     <label>CSV scope<select id="heatmapCsvScope"><option value="">All cell types · displayed layout</option></select></label>
     <label>CSV values<select id="heatmapCsvMetric">
@@ -128,6 +143,7 @@ button,.action{font:inherit;font-size:.88rem;padding:7px 11px;border:1px solid v
 <script src="figures/final_jaccard_bubble/combat_v2/viewer-statistics.js"></script>
 <script src="figures/final_jaccard_scatter/viewer-scatter-data.js"></script>
 <script src="figures/final_jaccard_scatter/viewer-scatter.js"></script>
+<script src="figures/final_jaccard/signed_kme/viewer-pdf.js"></script>
 <script>
 const records=(window.CROSS_OMICS_OVERLAP_INDEX&&window.CROSS_OMICS_OVERLAP_INDEX.records)||{};
 const combatV1='combat_v1_cell_diagnosis',combatV2='combat_v2_cell_diagnosis_tissue';
@@ -553,6 +569,10 @@ heatmapCsvScope.addEventListener('change',updateHeatmapExport);
 heatmapExport.addEventListener('submit',downloadHeatmap);
 function renderResults(recordsNow,pairs,statistics,maxValue,statusMessage=''){
   const heatmap=renderHeatmap(recordsNow,pairs,maxValue,statusMessage);
+  const svgButton=document.getElementById('heatmapSvg');
+  svgButton.disabled=!heatmap.rowCount;
+  svgButton.dataset.figureName=['jaccard_heatmap',state.correction,state.threshold,state.strategy,state.removal,state.proteinScope].join('_');
+  svgButton.dataset.figureNote=`CSF RNA modules ? ${state.proteinScope.toUpperCase()} protein modules ? ? RNA best match ? ? reciprocal best`;
   configureHeatmapExport(heatmap,pairs,statistics);
   renderRanking(pairs,statistics);
   const correction=corrections.find(([value])=>value===state.correction)?.[1]||'';
@@ -564,16 +584,22 @@ function renderResults(recordsNow,pairs,statistics,maxValue,statusMessage=''){
 const viewNav=document.getElementById('finalJaccardViews');
 const scatterPanel=document.getElementById('finalScatterView');
 const heatmapPanel=document.getElementById('finalHeatmapView');
+const kmePanel=document.getElementById('finalKmeView');
+const jaccardIntro=document.getElementById('jaccardIntro');
+if(window.SIGNED_KME_PDF){
+  document.getElementById('downloadSignedKmePdf').href='data:application/pdf;base64,'+window.SIGNED_KME_PDF;
+}
 const scatterData=window.FINAL_JACCARD_SCATTER_DATA;
 const scatter=scatterData&&window.FinalJaccardScatter?.create(scatterPanel,scatterData,{href:deepLink,onCorrection:selectCorrection});
-viewNav.hidden=!scatter;
+viewNav.querySelector('[data-jaccard-view="scatter"]').hidden=!scatter;
 let finalView='heatmap';
 for(const button of viewNav.querySelectorAll('button')){
   button.onclick=()=>{
     finalView=button.dataset.jaccardView;
-    const isScatter=finalView==='scatter';
-    scatterPanel.hidden=!isScatter;
-    heatmapPanel.hidden=isScatter;
+    scatterPanel.hidden=finalView!=='scatter';
+    heatmapPanel.hidden=finalView!=='heatmap';
+    kmePanel.hidden=finalView!=='kme';
+    jaccardIntro.hidden=finalView==='kme';
     for(const option of viewNav.querySelectorAll('button')){
       const active=option.dataset.jaccardView===finalView;
       option.classList.toggle('active',active);
@@ -586,6 +612,7 @@ let searchRevision=0;
 async function render(){
   const revision=++searchRevision,{sharedGenes:genes,sharedGeneMode:mode}=state;
   if(finalView==='scatter'){scatter.setCorrection(state.correction);return}
+  if(finalView==='kme')return;
   renderControls();
   const statistics=selectedStatistics(),recordsNow=selectedRecords(),pairs=selectedPairs(recordsNow,statistics);
   const maxValue=Math.max(0,...pairs.map(pair=>Number(pair.weighted_jaccard)||0));
@@ -708,5 +735,6 @@ sharedGeneInput.oninput=()=>{
 };
 render();
 </script>
+<script src="assets/vendor/figure-export.js"></script>
 </body>
 </html>
